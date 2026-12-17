@@ -11,6 +11,8 @@ placements, activity logs, attendance, weekly reports, and supervisor reviews.
 - Role-specific dashboards for students, supervisors, university supervisors,
   school supervisors, industry supervisors, and administrators.
 - Student placement details, daily logbooks, attendance, and weekly reports.
+- Supervisor-controlled office geofences verify student check-ins; daily log
+  submissions require verified attendance for the activity date.
 - Supervisor review of student daily logs and weekly reports.
 - School supervisor review of student records and academic assessment, with
   optional email notification.
@@ -75,10 +77,10 @@ configuration, apply pending migrations (this also prepares a fresh database):
 flask --app run.py db upgrade
 ```
 
-After changing SQLAlchemy models, create and review a migration, then apply it:
+To apply the supervisor geofencing and attendance-location schema change:
 
 ```powershell
-flask --app run.py db migrate -m "Describe the schema change"
+flask --app run.py db migrate -m "Add supervisor geofencing and attendance location"
 flask --app run.py db upgrade
 ```
 

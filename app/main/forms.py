@@ -1,8 +1,10 @@
 from datetime import date
+from math import isfinite
 
 from flask_wtf import FlaskForm
 from wtforms import (
     DateField,
+    FloatField,
     IntegerField,
     PasswordField,
     SelectField,
@@ -136,6 +138,31 @@ class PlacementForm(FlaskForm):
             raise ValidationError(
                 "The placement end date must be on or after the start date."
             )
+
+
+class GeofenceForm(FlaskForm):
+    site_lat = FloatField(
+        "Latitude",
+        validators=[DataRequired(), NumberRange(min=-90, max=90)],
+    )
+    site_lng = FloatField(
+        "Longitude",
+        validators=[DataRequired(), NumberRange(min=-180, max=180)],
+    )
+    allowed_radius_m = IntegerField(
+        "Allowed check-in radius (meters)",
+        validators=[DataRequired(), NumberRange(min=50, max=500)],
+        default=150,
+    )
+    submit = SubmitField("Save office geofence")
+
+    def validate_site_lat(self, field):
+        if field.data is not None and not isfinite(field.data):
+            raise ValidationError("Enter a finite latitude.")
+
+    def validate_site_lng(self, field):
+        if field.data is not None and not isfinite(field.data):
+            raise ValidationError("Enter a finite longitude.")
 
 
 class AdminCreateUserForm(FlaskForm):

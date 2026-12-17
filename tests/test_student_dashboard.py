@@ -58,7 +58,7 @@ class StudentDashboardTests(unittest.TestCase):
                     Attendance(
                         user_id=self.user_id,
                         attendance_date=week_start,
-                        status="present",
+                        status="verified",
                     ),
                     DailyLog(
                         user_id=self.user_id,
@@ -190,32 +190,69 @@ class StudentDashboardTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_student_actions_persist_records_and_allow_attendance_updates(self):
+    def test_student_actions_require_verified_attendance_and_persist_records(self):
         today = date.today()
-        log_response = self.client.post(
+        with self.app.app_context():
+            supervisor = User(
+                full_name="Industrial Supervisor",
+                email="industry@example.com",
+                role="industry_supervisor",
+                site_lat=0,
+                site_lng=0,
+                allowed_radius_m=150,
+            )
+            supervisor.set_password("StrongPass123")
+            db.session.add(supervisor)
+            db.session.add(
+                StudentProfile(
+                    user_id=self.user_id,
+                    supervisor_email=supervisor.email,
+                )
+            )
+            db.session.commit()
+
+        log_payload = {
+            "title": "Training orientation",
+            "log_date": today.isoformat(),
+            "activities": "Reviewed the orientation and safety procedures.",
+        }
+        locked_log_response = self.client.post(
             "/student/logs/new",
-            data={
-                "title": "Training orientation",
-                "log_date": today.isoformat(),
-                "activities": "Reviewed the orientation and safety procedures.",
-            },
-            follow_redirects=True,
+            data=log_payload,
         )
         attendance_response = self.client.post(
             "/student/attendance/mark",
             data={
                 "attendance_date": today.isoformat(),
-                "status": "present",
+                "latitude": "0.0001",
+                "longitude": "0",
             },
             follow_redirects=True,
         )
-        update_response = self.client.post(
+        with self.app.app_context():
+            verified_attendance = Attendance.query.filter_by(
+                user_id=self.user_id,
+                attendance_date=today,
+            ).one()
+            self.assertEqual(verified_attendance.status, "verified")
+            self.assertLessEqual(verified_attendance.distance_m, 150)
+        log_response = self.client.post(
+            "/student/logs/new",
+            data=log_payload,
+            follow_redirects=True,
+        )
+        out_of_range_response = self.client.post(
             "/student/attendance/mark",
             data={
                 "attendance_date": today.isoformat(),
-                "status": "absent",
+                "latitude": "1",
+                "longitude": "1",
             },
             follow_redirects=True,
+        )
+        relocked_log_response = self.client.post(
+            "/student/logs/new",
+            data=log_payload,
         )
         report_response = self.client.post(
             "/student/reports/weekly",
@@ -223,10 +260,12 @@ class StudentDashboardTests(unittest.TestCase):
             follow_redirects=True,
         )
 
+        self.assertEqual(locked_log_response.status_code, 403)
+        self.assertEqual(relocked_log_response.status_code, 403)
         for response in (
-            log_response,
             attendance_response,
-            update_response,
+            log_response,
+            out_of_range_response,
             report_response,
         ):
             self.assertEqual(response.status_code, 200)
@@ -237,11 +276,107 @@ class StudentDashboardTests(unittest.TestCase):
                 user_id=self.user_id,
                 attendance_date=today,
             ).one()
-            self.assertEqual(attendance.status, "absent")
+            self.assertEqual(attendance.status, "out_of_range")
+            self.assertGreater(attendance.distance_m, 150)
+            self.assertEqual(DailyLog.query.filter_by(user_id=self.user_id).count(), 1)
             self.assertEqual(
                 WeeklyReport.query.filter_by(user_id=self.user_id).count(),
                 1,
             )
+
+    def test_student_cannot_change_geofence_but_supervisor_and_admin_can(self):
+        with self.app.app_context():
+            supervisor = User(
+                full_name="Industrial Supervisor",
+                email="industry@example.com",
+                role="industry_supervisor",
+            )
+            supervisor.set_password("StrongPass123")
+            admin = User(
+                full_name="System Admin",
+                email="admin@example.com",
+                role="admin",
+            )
+            admin.set_password("StrongPass123")
+            db.session.add_all([supervisor, admin])
+            db.session.commit()
+            supervisor_id = supervisor.id
+
+        payload = {
+            "site_lat": "6.5244",
+            "site_lng": "3.3792",
+            "allowed_radius_m": "150",
+        }
+        student_response = self.client.post(
+            "/supervisor/geofence",
+            data=payload,
+        )
+        self.assertEqual(student_response.status_code, 403)
+
+        with self.app.app_context():
+            self.assertIsNone(db.session.get(User, supervisor_id).site_lat)
+
+        self.client.post("/auth/logout")
+        self.client.post(
+            "/auth/login",
+            data={
+                "email": "industry@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        supervisor_response = self.client.post("/supervisor/geofence", data=payload)
+        self.assertEqual(supervisor_response.status_code, 302)
+        invalid_response = self.client.post(
+            "/supervisor/geofence",
+            data={**payload, "site_lat": "nan"},
+        )
+        self.assertEqual(invalid_response.status_code, 302)
+        with self.app.app_context():
+            saved_supervisor = db.session.get(User, supervisor_id)
+            self.assertEqual(saved_supervisor.site_lat, 6.5244)
+
+        self.client.post("/auth/logout")
+        self.client.post(
+            "/auth/login",
+            data={
+                "email": "admin@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        admin_response = self.client.post(
+            "/supervisor/geofence",
+            data={
+                **payload,
+                "site_lat": "6.5000",
+                "allowed_radius_m": "200",
+                "supervisor_id": str(supervisor_id),
+            },
+        )
+        self.assertEqual(admin_response.status_code, 302)
+
+        with self.app.app_context():
+            supervisor = db.session.get(User, supervisor_id)
+            self.assertEqual(supervisor.site_lat, 6.5)
+            self.assertEqual(supervisor.site_lng, 3.3792)
+            self.assertEqual(supervisor.allowed_radius_m, 200)
+
+    def test_checkin_without_supervisor_geofence_is_pending(self):
+        response = self.client.post(
+            "/student/attendance/mark",
+            data={
+                "attendance_date": date.today().isoformat(),
+                "latitude": "6.5244",
+                "longitude": "3.3792",
+            },
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"pending", response.data.lower())
+        with self.app.app_context():
+            attendance = Attendance.query.filter_by(user_id=self.user_id).one()
+            self.assertEqual(attendance.status, "pending")
+            self.assertIsNone(attendance.distance_m)
 
     def test_weekly_reports_create_update_and_render_student_report(self):
         week_number = date.today().isocalendar().week
@@ -447,14 +582,24 @@ class StudentDashboardTests(unittest.TestCase):
             "/student/attendance/mark",
             data={
                 "attendance_date": (date.today() + timedelta(days=1)).isoformat(),
-                "status": "present",
+                "latitude": "0",
+                "longitude": "0",
             },
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn(b"not in the future", response.data)
+        self.assertIn(b"only be recorded for today", response.data)
 
     def test_logbook_creates_and_lists_student_daily_logs(self):
+        with self.app.app_context():
+            db.session.add(
+                Attendance(
+                    user_id=self.user_id,
+                    attendance_date=date.today(),
+                    status="verified",
+                )
+            )
+            db.session.commit()
         response = self.client.post(
             "/student/logbook",
             data={
@@ -494,7 +639,7 @@ class StudentDashboardTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn(b"cannot be in the future", response.data)
+        self.assertIn(b"cannot be in the future", response.data.lower())
         with self.app.app_context():
             self.assertEqual(DailyLog.query.filter_by(user_id=self.user_id).count(), 0)
 
@@ -544,6 +689,15 @@ class StudentDashboardTests(unittest.TestCase):
         self.assertEqual(self.client.get("/student/logbook").status_code, 403)
 
     def test_logbook_post_requires_a_valid_csrf_token(self):
+        with self.app.app_context():
+            db.session.add(
+                Attendance(
+                    user_id=self.user_id,
+                    attendance_date=date.today(),
+                    status="verified",
+                )
+            )
+            db.session.commit()
         self.app.config["WTF_CSRF_ENABLED"] = True
         page = self.client.get("/student/logbook")
         token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)

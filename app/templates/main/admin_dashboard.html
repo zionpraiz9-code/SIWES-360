@@ -102,6 +102,7 @@
               <th scope="col">User</th>
               <th scope="col">Current role</th>
               <th scope="col">Update role</th>
+              <th scope="col">Office geofence</th>
               <th scope="col">Delete account</th>
             </tr>
           </thead>
@@ -142,6 +143,32 @@
                       Update role
                     </button>
                   </form>
+                </td>
+                <td data-label="Office geofence">
+                  {% if user.role in ("supervisor", "industry_supervisor") %}
+                    <form
+                      class="admin-geofence-form"
+                      method="post"
+                      action="{{ url_for('main.update_supervisor_geofence') }}"
+                      data-geofence-form
+                    >
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="supervisor_id" value="{{ user.id }}">
+                      <label class="sr-only" for="site-lat-{{ user.id }}">Office latitude for {{ user.full_name }}</label>
+                      <input class="form-control" id="site-lat-{{ user.id }}" name="site_lat" type="number" step="any" min="-90" max="90" value="{{ user.site_lat if user.site_lat is not none else '' }}" placeholder="Latitude" required>
+                      <label class="sr-only" for="site-lng-{{ user.id }}">Office longitude for {{ user.full_name }}</label>
+                      <input class="form-control" id="site-lng-{{ user.id }}" name="site_lng" type="number" step="any" min="-180" max="180" value="{{ user.site_lng if user.site_lng is not none else '' }}" placeholder="Longitude" required>
+                      <label class="sr-only" for="site-radius-{{ user.id }}">Allowed radius for {{ user.full_name }}</label>
+                      <input class="form-control" id="site-radius-{{ user.id }}" name="allowed_radius_m" type="number" min="50" max="500" step="1" value="{{ user.allowed_radius_m }}" required>
+                      <button class="button button-outline button-small" type="button" data-geofence-capture>
+                        Capture Current Office Location
+                      </button>
+                      <button class="button button-primary button-small" type="submit">Save geofence</button>
+                      <span class="geofence-feedback muted" data-geofence-feedback aria-live="polite"></span>
+                    </form>
+                  {% else %}
+                    <span class="muted">Industrial supervisors only</span>
+                  {% endif %}
                 </td>
                 <td data-label="Delete account">
                   <form
@@ -249,4 +276,5 @@
     {% endif %}
   </section>
 </section>
+<script src="{{ url_for('static', filename='js/geofence.js') }}" defer></script>
 {% endblock %}

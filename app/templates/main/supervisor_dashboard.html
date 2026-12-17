@@ -3,10 +3,46 @@
 {% block content %}
 <section class="supervisor-dashboard">
   <header class="dashboard-heading">
-    <p class="eyebrow">INDUSTRIAL-BASED SUPERVISOR</p>
+    <p class="eyebrow">INDUSTRIAL SUPERVISOR</p>
     <h1>Assigned students</h1>
     <p>Review the students whose placement records list you as their supervisor.</p>
   </header>
+
+  <section class="form-card geofence-card" aria-labelledby="geofence-heading">
+    <div class="section-title-row">
+      <div>
+        <p class="eyebrow">OFFICE ATTENDANCE BOUNDARY</p>
+        <h2 id="geofence-heading">Supervisor geofence setup</h2>
+        <p class="muted">Only supervisors and administrators can change these office coordinates.</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('main.update_supervisor_geofence') }}" data-geofence-form>
+      {{ geofence_form.hidden_tag() }}
+      <div class="geofence-form-grid">
+        <div class="form-field">
+          {{ geofence_form.site_lat.label }}
+          {{ geofence_form.site_lat(class_="form-control", step="any", placeholder="e.g. 6.5244", required=True) }}
+        </div>
+        <div class="form-field">
+          {{ geofence_form.site_lng.label }}
+          {{ geofence_form.site_lng(class_="form-control", step="any", placeholder="e.g. 3.3792", required=True) }}
+        </div>
+        <div class="form-field">
+          {{ geofence_form.allowed_radius_m.label }}
+          {{ geofence_form.allowed_radius_m(class_="form-control", min="50", max="500", step="1", required=True) }}
+        </div>
+      </div>
+      <div class="geofence-actions">
+        <button class="button button-outline" type="button" data-geofence-capture>
+          Capture Current Office Location
+        </button>
+        {{ geofence_form.submit(class_="button button-primary") }}
+      </div>
+      <p class="geofence-feedback muted" data-geofence-feedback aria-live="polite">
+        Current radius: {{ current_user.allowed_radius_m }} m
+      </p>
+    </form>
+  </section>
 
   <section class="metric-grid supervisor-metric-grid" aria-label="Supervisor overview">
     <article class="metric-card">
@@ -41,6 +77,55 @@
       <p class="metric-value">{{ approval_rate }}<span>%</span></p>
       <p class="metric-note">{{ rejected_logs }} {{ "rejection" if rejected_logs == 1 else "rejections" }}</p>
     </article>
+  </section>
+
+  <section class="workspace-section" aria-labelledby="attendance-audit-heading">
+    <div class="section-title-row">
+      <div>
+        <p class="eyebrow">ATTENDANCE AUDIT</p>
+        <h2 id="attendance-audit-heading">Recent student check-ins</h2>
+      </div>
+      <span class="logbook-count">{{ attendance_rows|length }} recent records</span>
+    </div>
+    {% if attendance_rows %}
+      <div class="supervisor-table-wrap">
+        <table class="supervisor-table attendance-audit-table">
+          <thead>
+            <tr>
+              <th scope="col">Student</th>
+              <th scope="col">Date</th>
+              <th scope="col">Status</th>
+              <th scope="col">Distance from office</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for attendance, student in attendance_rows %}
+              <tr>
+                <td data-label="Student"><strong>{{ student.full_name }}</strong></td>
+                <td data-label="Date">{{ attendance.attendance_date.strftime("%d %b %Y") }}</td>
+                <td data-label="Status">
+                  <span class="attendance-status attendance-status-{{ attendance.status }}">
+                    {{ attendance.status.replace("_", " ")|title }}
+                  </span>
+                </td>
+                <td data-label="Distance from office">
+                  {% if attendance.distance_m is not none %}
+                    {{ "%.0f"|format(attendance.distance_m) }} m
+                  {% else %}
+                    Not available
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <h3>No check-ins to review</h3>
+        <p>Student attendance records will appear here after check-in.</p>
+      </div>
+    {% endif %}
   </section>
 
   <section class="workspace-section" aria-labelledby="assigned-students-heading">
@@ -111,4 +196,5 @@
     {% endif %}
   </section>
 </section>
+<script src="{{ url_for('static', filename='js/geofence.js') }}" defer></script>
 {% endblock %}

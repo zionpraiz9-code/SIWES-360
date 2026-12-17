@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from app import create_app
 from app.models import Attendance, DailyLog, StudentProfile, User, WeeklyReport
+from app.utils import haversine_meters
 from extensions import db
 
 
@@ -35,6 +36,10 @@ class ApplicationTests(unittest.TestCase):
             {"status": "ok", "application": "SIWES360"},
         )
 
+    def test_haversine_calculates_distance_in_meters(self):
+        self.assertAlmostEqual(haversine_meters(0, 0, 0, 1), 111195, delta=100)
+        self.assertEqual(haversine_meters(6.5, 3.4, 6.5, 3.4), 0)
+
     def test_theme_toggle_and_assets_are_available_globally(self):
         response = self.client.get("/")
 
@@ -48,7 +53,8 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(theme_script.status_code, 200)
         self.assertIn(b"siwes360-theme", theme_script.data)
         self.assertEqual(theme_styles.status_code, 200)
-        self.assertIn(b"#0b0f19", theme_styles.data)
+        self.assertIn(b"#0b1120", theme_styles.data)
+        self.assertIn(b"#0f5132", theme_styles.data)
         self.assertIn(b".glass-card:hover", theme_styles.data)
 
     def test_student_profile_declares_all_required_fields(self):
@@ -528,7 +534,7 @@ class ApplicationTests(unittest.TestCase):
                     Attendance(
                         user_id=student.id,
                         attendance_date=date(2026, 1, 5),
-                        status="present",
+                        status="pending",
                     ),
                     WeeklyReport(
                         user_id=student.id,

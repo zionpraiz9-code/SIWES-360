@@ -22,10 +22,12 @@ from app import mail
 from app.main.forms import (
     AdminCreateUserForm,
     DailyLogForm,
+    GeofenceForm,
     PlacementForm,
     WeeklyReportForm,
 )
 from app.models import Attendance, DailyLog, StudentProfile, User, WeeklyReport
+from app.utils import haversine_meters
 from extensions import db
 
 main_bp = Blueprint("main", __name__)
@@ -74,7 +76,7 @@ def student_dashboard():
         if expected_weekdays:
             present_dates = db.session.query(Attendance.attendance_date).filter(
                 Attendance.user_id == current_user.id,
-                Attendance.status == "present",
+                Attendance.status.in_(("verified", "approved")),
                 Attendance.attendance_date >= profile.start_date,
                 Attendance.attendance_date <= today,
             )
@@ -116,6 +118,10 @@ def student_dashboard():
         placement_start_date=(
             profile.start_date if profile else None
         ),
+        today_attendance=Attendance.query.filter_by(
+            user_id=current_user.id,
+            attendance_date=today,
+        ).first(),
         today=today,
     )
 
@@ -144,6 +150,24 @@ def student_full_report():
 def student_logbook():
     form = DailyLogForm()
     if form.validate_on_submit():
+        if not _has_verified_attendance(current_user.id, form.log_date.data):
+            logs = _student_logs()
+            return (
+                render_template(
+                    "main/student_logbook.html",
+                    form=form,
+                    logs=logs,
+                    today=date.today(),
+                    attendance_required=True,
+                    attendance_required_date=form.log_date.data,
+                    today_attendance=Attendance.query.filter_by(
+                        user_id=current_user.id,
+                        attendance_date=date.today(),
+                    ).first(),
+                ),
+                403,
+            )
+
         profile = current_user.student_profile
         if profile is None:
             profile = StudentProfile(user_id=current_user.id)
@@ -167,19 +191,50 @@ def student_logbook():
         flash("Your daily log entry has been submitted.", "success")
         return redirect(url_for("main.student_logbook"))
 
-    logs = DailyLog.query.filter_by(user_id=current_user.id).order_by(
-        DailyLog.log_date.desc(),
-        DailyLog.id.desc(),
-    ).all()
+    logs = _student_logs()
+    today_attendance = Attendance.query.filter_by(
+        user_id=current_user.id,
+        attendance_date=date.today(),
+    ).first()
     return (
         render_template(
             "main/student_logbook.html",
             form=form,
             logs=logs,
             today=date.today(),
+            attendance_required=False,
+            attendance_required_date=None,
+            today_attendance=today_attendance,
         ),
         400 if request.method == "POST" else 200,
     )
+
+
+def _student_logs():
+    return DailyLog.query.filter_by(user_id=current_user.id).order_by(
+        DailyLog.log_date.desc(),
+        DailyLog.id.desc(),
+    ).all()
+
+
+def _has_verified_attendance(user_id, log_date):
+    return (
+        Attendance.query.filter_by(
+            user_id=user_id,
+            attendance_date=log_date,
+            status="verified",
+        ).first()
+        is not None
+    )
+
+
+def _get_placement_supervisor(profile):
+    if not profile or not profile.supervisor_email:
+        return None
+    return User.query.filter(
+        func.lower(User.email) == profile.supervisor_email.strip().lower(),
+        User.role.in_(("supervisor", "industry_supervisor")),
+    ).first()
 
 
 def _weekdays_between(start_date, end_date):
@@ -193,7 +248,14 @@ def _weekdays_between(start_date, end_date):
     )
 
 
-def _render_student_action(action, title, description, status=200, error=None):
+def _render_student_action(
+    action,
+    title,
+    description,
+    status=200,
+    error=None,
+    **context,
+):
     return (
         render_template(
             "main/student_action_form.html",
@@ -203,6 +265,7 @@ def _render_student_action(action, title, description, status=200, error=None):
             today=date.today(),
             form_values=request.form,
             error=error,
+            **context,
         ),
         status,
     )
@@ -246,6 +309,14 @@ def new_daily_log():
                 400,
                 "Choose a valid date that is not in the future.",
             )
+        if not _has_verified_attendance(current_user.id, log_date):
+            return _render_student_action(
+                "log",
+                "New log entry",
+                "Record the work and skills you developed today.",
+                403,
+                "A verified attendance record is required for this date before you can submit a log.",
+            )
 
         db.session.add(
             DailyLog(
@@ -271,46 +342,110 @@ def new_daily_log():
 def mark_attendance():
     if request.method == "POST":
         attendance_date = _parse_form_date("attendance_date")
-        status = request.form.get("status", "")
-        if not attendance_date or attendance_date > date.today():
+        if attendance_date != date.today():
             return _render_student_action(
                 "attendance",
                 "Mark attendance",
-                "Record your attendance for a training day.",
+                "Check in at your placement office for today.",
                 400,
-                "Choose a valid attendance date that is not in the future.",
+                "Attendance can only be recorded for today.",
             )
-        if status not in {"present", "absent"}:
+
+        try:
+            check_in_lat = float(request.form.get("latitude", ""))
+            check_in_lng = float(request.form.get("longitude", ""))
+        except (TypeError, ValueError):
             return _render_student_action(
                 "attendance",
                 "Mark attendance",
-                "Record your attendance for a training day.",
+                "Check in at your placement office for today.",
                 400,
-                "Choose either present or absent.",
+                "Capture your current location before checking in.",
             )
+        if (
+            not isfinite(check_in_lat)
+            or not isfinite(check_in_lng)
+            or not -90 <= check_in_lat <= 90
+            or not -180 <= check_in_lng <= 180
+        ):
+            return _render_student_action(
+                "attendance",
+                "Mark attendance",
+                "Check in at your placement office for today.",
+                400,
+                "The captured location is not valid. Please capture it again.",
+            )
+
+        supervisor = _get_placement_supervisor(current_user.student_profile)
+        distance_m = None
+        if supervisor and supervisor.site_lat is not None and supervisor.site_lng is not None:
+            distance_m = haversine_meters(
+                supervisor.site_lat,
+                supervisor.site_lng,
+                check_in_lat,
+                check_in_lng,
+            )
+            attendance_status = (
+                "verified"
+                if distance_m <= supervisor.allowed_radius_m
+                else "out_of_range"
+            )
+        else:
+            attendance_status = "pending"
 
         attendance = Attendance.query.filter_by(
             user_id=current_user.id,
             attendance_date=attendance_date,
         ).first()
         if attendance:
-            attendance.status = status
+            attendance.status = attendance_status
+            attendance.check_in_lat = check_in_lat
+            attendance.check_in_lng = check_in_lng
+            attendance.distance_m = distance_m
         else:
             db.session.add(
                 Attendance(
                     user_id=current_user.id,
                     attendance_date=attendance_date,
-                    status=status,
+                    status=attendance_status,
+                    check_in_lat=check_in_lat,
+                    check_in_lng=check_in_lng,
+                    distance_m=distance_m,
                 )
             )
         db.session.commit()
-        flash("Your attendance has been recorded.", "success")
+        if attendance_status == "verified":
+            flash(
+                f"Attendance verified. You are {distance_m:.0f} m from the placement office.",
+                "success",
+            )
+        elif attendance_status == "out_of_range":
+            flash(
+                f"Check-in is out of range ({distance_m:.0f} m from the office). Your logbook remains locked.",
+                "danger",
+            )
+        else:
+            flash(
+                "Check-in saved as pending because your supervisor has not configured the office geofence.",
+                "warning",
+            )
         return redirect(url_for("main.student_dashboard"))
 
     return _render_student_action(
         "attendance",
         "Mark attendance",
-        "Record your attendance for a training day.",
+        "Check in at your placement office for today.",
+        attendance_status=Attendance.query.filter_by(
+            user_id=current_user.id,
+            attendance_date=date.today(),
+        ).first(),
+        geofence_configured=(
+            lambda supervisor: bool(
+                supervisor
+                and supervisor.site_lat is not None
+                and supervisor.site_lng is not None
+            )
+        )(_get_placement_supervisor(current_user.student_profile)),
     )
 
 
@@ -534,6 +669,17 @@ def _render_supervisor_dashboard():
                 1,
             )
 
+    attendance_rows = []
+    if student_progress:
+        attendance_rows = (
+            db.session.query(Attendance, User)
+            .join(User, User.id == Attendance.user_id)
+            .filter(Attendance.user_id.in_(student_progress))
+            .order_by(Attendance.attendance_date.desc(), Attendance.id.desc())
+            .limit(50)
+            .all()
+        )
+
     return render_template(
         "main/supervisor_dashboard.html",
         assigned_students=assigned_students,
@@ -550,7 +696,42 @@ def _render_supervisor_dashboard():
             if current_user.role == "supervisor"
             else "main.industry_supervisor_dashboard"
         ),
+        geofence_form=GeofenceForm(
+            site_lat=current_user.site_lat,
+            site_lng=current_user.site_lng,
+            allowed_radius_m=current_user.allowed_radius_m,
+        ),
+        attendance_rows=attendance_rows,
     )
+
+
+@main_bp.route("/supervisor/geofence", methods=["POST"])
+@roles_required("supervisor", "industry_supervisor", "admin")
+def update_supervisor_geofence():
+    form = GeofenceForm()
+    if not form.validate_on_submit():
+        if current_user.role == "admin":
+            flash("Enter valid office coordinates and a radius from 50 to 500 m.", "danger")
+            return redirect(url_for("main.admin_dashboard"))
+        flash("Enter valid office coordinates and a radius from 50 to 500 m.", "danger")
+        return redirect(url_for("main.supervisor_dashboard"))
+
+    if current_user.role == "admin":
+        supervisor_id = request.form.get("supervisor_id", type=int)
+        supervisor = db.session.get(User, supervisor_id) if supervisor_id else None
+        if not supervisor or supervisor.role not in {"supervisor", "industry_supervisor"}:
+            abort(404)
+    else:
+        supervisor = current_user._get_current_object()
+
+    supervisor.site_lat = form.site_lat.data
+    supervisor.site_lng = form.site_lng.data
+    supervisor.allowed_radius_m = form.allowed_radius_m.data
+    db.session.commit()
+    flash(f"Office geofence saved for {supervisor.full_name}.", "success")
+    if current_user.role == "admin":
+        return redirect(url_for("main.admin_dashboard"))
+    return redirect(url_for("main.supervisor_dashboard"))
 
 
 @main_bp.route("/supervisor/students/<int:student_id>/logs")

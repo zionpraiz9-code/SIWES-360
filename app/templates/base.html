@@ -17,15 +17,17 @@
         {% if current_user.is_authenticated %}
           <span class="nav-user">{{ current_user.full_name }}</span>
           {% if current_user.role == "student" %}
-            <a href="{{ url_for('main.student_logbook') }}">Digital Logbook</a>
-            <a href="{{ url_for('main.student_weekly_reports') }}">Weekly Reports</a>
-            <a href="{{ url_for('main.student_placement') }}">Placement Details</a>
+            <a href="{{ url_for('main.student_logbook') }}" {% if request.endpoint == "main.student_logbook" %}aria-current="page"{% endif %}>Digital Logbook</a>
+            <a href="{{ url_for('main.student_weekly_reports') }}" {% if request.endpoint in ("main.student_weekly_reports", "main.submit_weekly_report") %}aria-current="page"{% endif %}>Weekly Reports</a>
+            <a href="{{ url_for('main.student_placement') }}" {% if request.endpoint == "main.student_placement" %}aria-current="page"{% endif %}>Placement Details</a>
           {% elif current_user.role == "supervisor" %}
-            <a href="{{ url_for('main.supervisor_dashboard') }}">Assigned students</a>
+            <a href="{{ url_for('main.supervisor_dashboard') }}" {% if request.endpoint == "main.supervisor_dashboard" %}aria-current="page"{% endif %}>Assigned students</a>
           {% elif current_user.role == "industry_supervisor" %}
-            <a href="{{ url_for('main.industry_supervisor_dashboard') }}">Assigned students</a>
+            <a href="{{ url_for('main.industry_supervisor_dashboard') }}" {% if request.endpoint == "main.industry_supervisor_dashboard" %}aria-current="page"{% endif %}>Assigned students</a>
           {% elif current_user.role == "school_supervisor" %}
-            <a href="{{ url_for('main.school_supervisor_dashboard') }}">Academic dashboard</a>
+            <a href="{{ url_for('main.school_supervisor_dashboard') }}" {% if request.endpoint in ("main.school_supervisor_dashboard", "main.school_supervisor_inspect") %}aria-current="page"{% endif %}>Academic dashboard</a>
+          {% elif current_user.role == "admin" %}
+            <a href="{{ url_for('main.admin_dashboard') }}" {% if request.endpoint == "main.admin_dashboard" %}aria-current="page"{% endif %}>Admin dashboard</a>
           {% endif %}
           <a href="{{ url_for('auth.change_password') }}">Change password</a>
           <form action="{{ url_for('auth.logout') }}" method="post" class="inline-form">

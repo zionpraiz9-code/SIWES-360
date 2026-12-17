@@ -5,7 +5,7 @@
   <div class="dashboard-heading">
     <p class="eyebrow">STUDENT WORKSPACE</p>
     <h1>Digital Logbook</h1>
-    <p>Capture your daily activities, tools, skills, and progress during your placement.</p>
+    <p>Capture your daily activities, tools, skills, and progress. Each entry requires verified attendance for its activity date.</p>
   </div>
 
   <section class="form-card logbook-form-card" aria-labelledby="new-log-heading">
@@ -14,6 +14,30 @@
         <p class="eyebrow">NEW ENTRY</p>
         <h2 id="new-log-heading">Record your day</h2>
       </div>
+    </div>
+    {% if attendance_required %}
+      <div class="attendance-lock-panel" role="alert">
+        <span class="attendance-status attendance-status-locked">Locked</span>
+        <p>No verified attendance is recorded for {{ attendance_required_date.strftime("%d %b %Y") }}. A verified check-in is required for that activity date before the log can be submitted.</p>
+        {% if attendance_required_date == today %}
+          <a class="button button-primary" href="{{ url_for('main.mark_attendance') }}">Check in at your placement office</a>
+        {% endif %}
+      </div>
+    {% endif %}
+    <div class="attendance-location-card" aria-label="Today's attendance status">
+      <strong>Today's attendance</strong>
+      {% if today_attendance %}
+        <span class="attendance-status attendance-status-{{ today_attendance.status }}">
+          {{ today_attendance.status.replace("_", " ")|title }}
+        </span>
+        {% if today_attendance.distance_m is not none %}
+          <span class="muted">{{ "%.0f"|format(today_attendance.distance_m) }} m from office</span>
+        {% endif %}
+      {% else %}
+        <span class="attendance-status attendance-status-locked">Locked</span>
+        <span class="muted">No check-in recorded. Past-date entries still require verified attendance on their activity date.</span>
+        <a class="button button-primary" href="{{ url_for('main.mark_attendance') }}">Check in at your placement office</a>
+      {% endif %}
     </div>
     <form method="post" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

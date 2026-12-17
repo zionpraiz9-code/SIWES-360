@@ -25,6 +25,14 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(32), nullable=False, default="student")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    site_lat = db.Column(db.Float, nullable=True)
+    site_lng = db.Column(db.Float, nullable=True)
+    allowed_radius_m = db.Column(
+        db.Integer,
+        nullable=False,
+        default=150,
+        server_default="150",
+    )
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -159,7 +167,15 @@ class Attendance(db.Model):
         index=True,
     )
     attendance_date = db.Column(db.Date, nullable=False, index=True)
-    status = db.Column(db.String(16), nullable=False)
+    check_in_lat = db.Column(db.Float, nullable=True)
+    check_in_lng = db.Column(db.Float, nullable=True)
+    distance_m = db.Column(db.Float, nullable=True)
+    status = db.Column(
+        db.String(30),
+        nullable=False,
+        default="verified",
+        server_default="verified",
+    )
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -169,7 +185,7 @@ class Attendance(db.Model):
     __table_args__ = (
         UniqueConstraint("user_id", "attendance_date", name="uq_attendance_user_date"),
         CheckConstraint(
-            "status IN ('present', 'absent')",
+            "status IN ('verified', 'out_of_range', 'pending', 'approved')",
             name="ck_attendances_status",
         ),
     )

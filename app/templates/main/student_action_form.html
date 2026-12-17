@@ -31,20 +31,40 @@
                     placeholder="Describe the tasks you completed and what you learned.">{{ form_values.get('activities', '') }}</textarea>
         </div>
       {% elif action == "attendance" %}
-        <div class="form-field">
-          <label for="attendance-date">Attendance date</label>
-          <input class="form-control" id="attendance-date" name="attendance_date" type="date"
-                 max="{{ today.isoformat() }}" required
-                 value="{{ form_values.get('attendance_date', today.isoformat()) }}">
+        {% if geofence_configured %}
+          <p class="attendance-guidance">
+            Your location is checked against the office geofence set by your industrial supervisor.
+          </p>
+        {% else %}
+          <div class="flash flash-warning" role="status">
+            Your supervisor has not configured the office geofence yet. Check-in will remain pending and your logbook stays locked.
+          </div>
+        {% endif %}
+        <input type="hidden" name="attendance_date" value="{{ today.isoformat() }}">
+        <input type="hidden" id="check-in-latitude" name="latitude">
+        <input type="hidden" id="check-in-longitude" name="longitude">
+        <div class="attendance-location-card">
+          <button class="button button-outline" type="button" data-check-in-location>
+            Capture my current location
+          </button>
+          <p class="attendance-location-feedback muted" data-location-feedback aria-live="polite">
+            Location has not been captured.
+          </p>
+          {% if attendance_status %}
+            <p>
+              Today's status:
+              <span class="attendance-status attendance-status-{{ attendance_status.status }}">
+                {{ attendance_status.status.replace("_", " ")|title }}
+              </span>
+              {% if attendance_status.distance_m is not none %}
+                <span class="muted">({{ "%.0f"|format(attendance_status.distance_m) }} m from office)</span>
+              {% endif %}
+            </p>
+          {% endif %}
         </div>
-        <div class="form-field">
-          <label for="status">Attendance status</label>
-          <select class="form-control" id="status" name="status" required>
-            <option value="">Select status</option>
-            <option value="present" {% if form_values.get('status') == 'present' %}selected{% endif %}>Present</option>
-            <option value="absent" {% if form_values.get('status') == 'absent' %}selected{% endif %}>Absent</option>
-          </select>
-        </div>
+        <button class="button button-primary button-full" type="submit" data-check-in-submit disabled>
+          Check in for today
+        </button>
       {% else %}
         <div class="form-field">
           <label for="summary">Weekly progress summary</label>
@@ -52,8 +72,13 @@
                     placeholder="Summarize your work, skills developed, and any challenges this week.">{{ form_values.get('summary', '') }}</textarea>
         </div>
       {% endif %}
-      <button class="button button-primary button-full" type="submit">{{ action_title }}</button>
+      {% if action != "attendance" %}
+        <button class="button button-primary button-full" type="submit">{{ action_title }}</button>
+      {% endif %}
     </form>
   </div>
 </section>
+{% if action == "attendance" %}
+  <script src="{{ url_for('static', filename='js/geofence.js') }}" defer></script>
+{% endif %}
 {% endblock %}
