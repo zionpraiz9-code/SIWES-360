@@ -1,0 +1,41 @@
+{% macro avatar(user, size="profile-avatar--dashboard") -%}
+  {% set name_parts = user.full_name.split() %}
+  <span class="profile-avatar {{ size }}" role="img" aria-label="Profile picture of {{ user.full_name }}">
+    {% if user.profile_image %}
+      <img src="{{ url_for('static', filename='uploads/profiles/' ~ user.profile_image) }}" alt="">
+    {% else %}
+      <span class="profile-avatar-initials" aria-hidden="true">{{ name_parts[0][0]|upper }}{{ name_parts[1][0]|upper if name_parts|length > 1 else "" }}</span>
+    {% endif %}
+  </span>
+{%- endmacro %}
+
+{% macro profile_picture_form(input_id="profile-picture-navbar") -%}
+  <form
+    class="profile-picture-form"
+    method="post"
+    action="{{ url_for('main.upload_profile_picture') }}"
+    enctype="multipart/form-data"
+    data-profile-picture-form
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="profile-picture-picker" for="{{ input_id }}">Update Profile Photo</label>
+    <input
+      class="profile-picture-input"
+      id="{{ input_id }}"
+      name="profile_picture"
+      type="file"
+      accept=".png,.jpg,.jpeg,.webp"
+      aria-label="Choose a profile picture"
+      required
+      data-profile-picture-input
+    >
+    <div class="profile-picture-preview-row" hidden data-profile-picture-preview-row>
+      <img
+        class="profile-picture-preview"
+        alt="Selected profile picture preview"
+        data-profile-picture-preview
+      >
+    </div>
+    <button class="button button-outline button-small profile-picture-submit" type="submit" hidden>Save photo</button>
+  </form>
+{%- endmacro %}

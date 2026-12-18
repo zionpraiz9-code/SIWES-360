@@ -1,11 +1,17 @@
 {% extends "base.html" %}
+{% from "components/_avatar.html" import avatar %}
 {% block title %}School Supervisor Dashboard | SIWES360{% endblock %}
 {% block content %}
 <section class="school-supervisor-dashboard">
   <header class="school-supervisor-heading">
-    <p class="eyebrow">ACADEMIC SUPERVISION</p>
-    <h1>Assigned students</h1>
-    <p>View your students' placement details and academic assessment.</p>
+    <div class="dashboard-heading-profile">
+      {{ avatar(current_user) }}
+      <div>
+        <p class="eyebrow">ACADEMIC SUPERVISION</p>
+        <h1>Assigned students</h1>
+        <p>View your students' placement details and academic assessment.</p>
+      </div>
+    </div>
   </header>
 
   <section aria-labelledby="school-students-heading">

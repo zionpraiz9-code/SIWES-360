@@ -1,6 +1,10 @@
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from math import isfinite
+import os
+import warnings
+from uuid import uuid4
+from urllib.parse import urlsplit, urlunsplit
 
 from email_validator import EmailNotValidError, validate_email
 from flask import (
@@ -15,8 +19,10 @@ from flask import (
 )
 from flask_mail import Message
 from flask_login import current_user, login_required
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from werkzeug.utils import secure_filename
 
 from app import mail
 from app.main.forms import (
@@ -41,6 +47,14 @@ ROLE_TITLES = {
     "admin": "Administrator",
 }
 
+PROFILE_IMAGE_FORMATS = {
+    "png": "PNG",
+    "jpg": "JPEG",
+    "jpeg": "JPEG",
+    "webp": "WEBP",
+}
+MAX_PROFILE_IMAGE_PIXELS = 20_000_000
+
 
 def roles_required(*roles):
     def decorator(view):
@@ -61,6 +75,111 @@ def home():
     if current_user.is_authenticated:
         return redirect(url_for(f"main.{current_user.role}_dashboard"))
     return render_template("main/home.html")
+
+
+def _profile_picture_redirect():
+    referrer = request.referrer
+    if referrer:
+        parsed = urlsplit(referrer)
+        if parsed.scheme in ("http", "https") and parsed.netloc == request.host:
+            path = parsed.path or "/"
+            if path.startswith("/") and not path.startswith("//"):
+                return redirect(
+                    urlunsplit(("", "", path, parsed.query, parsed.fragment))
+                )
+    return redirect(url_for("main.home"))
+
+
+def _load_profile_image(upload, extension):
+    expected_format = PROFILE_IMAGE_FORMATS[extension]
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            upload.stream.seek(0)
+            with Image.open(upload.stream) as image:
+                if (
+                    image.format != expected_format
+                    or image.width * image.height > MAX_PROFILE_IMAGE_PIXELS
+                ):
+                    return None
+                image.verify()
+
+            upload.stream.seek(0)
+            with Image.open(upload.stream) as image:
+                image.load()
+                mode = "RGBA" if "A" in image.getbands() else "RGB"
+                return image.convert(mode)
+    except (
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        UnidentifiedImageError,
+        ValueError,
+    ):
+        return None
+
+
+@main_bp.route("/profile/upload-picture", methods=["POST"])
+@login_required
+def upload_profile_picture():
+    upload = request.files.get("profile_picture")
+    if upload is None or not upload.filename:
+        flash("Choose an image file to upload.", "warning")
+        return _profile_picture_redirect()
+
+    extension = os.path.splitext(upload.filename)[1].lower().lstrip(".")
+    if extension not in PROFILE_IMAGE_FORMATS:
+        flash("Choose a PNG, JPG, JPEG, or WEBP image.", "warning")
+        return _profile_picture_redirect()
+
+    image = _load_profile_image(upload, extension)
+    if image is None:
+        flash("The selected file is not a valid supported image.", "warning")
+        return _profile_picture_redirect()
+
+    filename = secure_filename(
+        f"user_{current_user.id}_{uuid4().hex}.{extension}"
+    )
+    image_path = os.path.join(current_app.config["PROFILE_UPLOAD_FOLDER"], filename)
+    image.save(image_path, format=PROFILE_IMAGE_FORMATS[extension], optimize=True)
+
+    old_filename = current_user.profile_image
+    current_user.profile_image = filename
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        try:
+            os.remove(image_path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            current_app.logger.exception("Could not remove an uncommitted profile image.")
+        raise
+
+    if (
+        old_filename
+        and old_filename != filename
+        and old_filename.startswith(f"user_{current_user.id}_")
+        and secure_filename(old_filename) == old_filename
+        and os.path.splitext(old_filename)[1].lower().lstrip(".")
+        in PROFILE_IMAGE_FORMATS
+    ):
+        old_path = os.path.join(
+            current_app.config["PROFILE_UPLOAD_FOLDER"],
+            old_filename,
+        )
+        try:
+            if os.path.isfile(old_path):
+                os.remove(old_path)
+        except OSError:
+            current_app.logger.exception(
+                "Could not remove the previous profile image for user %s.",
+                current_user.id,
+            )
+
+    flash("Your profile picture has been updated.", "success")
+    return _profile_picture_redirect()
 
 
 @main_bp.route("/student/dashboard")

@@ -25,6 +25,7 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(32), nullable=False, default="student")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    profile_image = db.Column(db.String(255), nullable=True)
     site_lat = db.Column(db.Float, nullable=True)
     site_lng = db.Column(db.Float, nullable=True)
     allowed_radius_m = db.Column(

@@ -6,38 +6,47 @@
   <meta name="description" content="SIWES360 industrial training management">
   <title>{% block title %}SIWES360{% endblock %}</title>
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=7) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css', v=3) }}">
+  <script src="{{ url_for('static', filename='js/profile-picture.js', v=2) }}" defer></script>
 </head>
 <body>
   <header class="site-header sticky-top">
     <nav class="navbar container navbar-glass" aria-label="Main navigation">
+      {% from "components/_avatar.html" import avatar, profile_picture_form %}
+      {% set primary_links = [] %}
+      {% if current_user.is_authenticated and current_user.role == "student" %}
+        {% set primary_links = [
+          ("Digital Logbook", url_for("main.student_logbook"), request.endpoint == "main.student_logbook"),
+          ("Weekly Reports", url_for("main.student_weekly_reports"), request.endpoint in ("main.student_weekly_reports", "main.submit_weekly_report")),
+          ("Placement Details", url_for("main.student_placement"), request.endpoint == "main.student_placement")
+        ] %}
+      {% endif %}
+
       <a class="brand" href="{{ url_for('main.home') }}">SIWES<span>360</span></a>
-      <div class="nav-links">
-        {% if current_user.is_authenticated %}
-          <span class="nav-user">{{ current_user.full_name }}</span>
-          {% if current_user.role == "student" %}
-            <a href="{{ url_for('main.student_logbook') }}" {% if request.endpoint == "main.student_logbook" %}aria-current="page"{% endif %}>Digital Logbook</a>
-            <a href="{{ url_for('main.student_weekly_reports') }}" {% if request.endpoint in ("main.student_weekly_reports", "main.submit_weekly_report") %}aria-current="page"{% endif %}>Weekly Reports</a>
-            <a href="{{ url_for('main.student_placement') }}" {% if request.endpoint == "main.student_placement" %}aria-current="page"{% endif %}>Placement Details</a>
-          {% elif current_user.role == "supervisor" %}
-            <a href="{{ url_for('main.supervisor_dashboard') }}" {% if request.endpoint == "main.supervisor_dashboard" %}aria-current="page"{% endif %}>Assigned students</a>
-          {% elif current_user.role == "industry_supervisor" %}
-            <a href="{{ url_for('main.industry_supervisor_dashboard') }}" {% if request.endpoint == "main.industry_supervisor_dashboard" %}aria-current="page"{% endif %}>Assigned students</a>
-          {% elif current_user.role == "school_supervisor" %}
-            <a href="{{ url_for('main.school_supervisor_dashboard') }}" {% if request.endpoint in ("main.school_supervisor_dashboard", "main.school_supervisor_inspect") %}aria-current="page"{% endif %}>Academic dashboard</a>
-          {% elif current_user.role == "admin" %}
-            <a href="{{ url_for('main.admin_dashboard') }}" {% if request.endpoint == "main.admin_dashboard" %}aria-current="page"{% endif %}>Admin dashboard</a>
-          {% endif %}
-          <a href="{{ url_for('auth.change_password') }}">Change password</a>
-          <form action="{{ url_for('auth.logout') }}" method="post" class="inline-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="button button-outline button-small" type="submit">Log out</button>
-          </form>
-        {% else %}
-          <a href="{{ url_for('auth.login') }}">Log in</a>
-          <a class="button button-primary button-small" href="{{ url_for('auth.register') }}">Get started</a>
+
+      <div class="navbar-navigation">
+        {% if primary_links %}
+          <nav class="navbar-links" aria-label="Student navigation">
+            {% for label, href, is_current in primary_links %}
+              <a class="navbar-link" href="{{ href }}"{% if is_current %} aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+          </nav>
+          <details class="navbar-mobile-menu">
+            <summary class="navbar-mobile-toggle">
+              <span class="mobile-menu-icon" aria-hidden="true">☰</span>
+              <span>Menu</span>
+            </summary>
+            <nav class="navbar-mobile-panel" aria-label="Student navigation">
+              {% for label, href, is_current in primary_links %}
+                <a class="navbar-link" href="{{ href }}"{% if is_current %} aria-current="page"{% endif %}>{{ label }}</a>
+              {% endfor %}
+            </nav>
+          </details>
         {% endif %}
+      </div>
+
+      <div class="navbar-actions">
         <button
           class="theme-toggle"
           type="button"
@@ -48,11 +57,32 @@
         >
           <span class="theme-toggle-icon" data-theme-icon aria-hidden="true">☾</span>
         </button>
+
+        {% if current_user.is_authenticated %}
+          <details class="profile-menu">
+            <summary class="profile-menu-trigger">
+              {{ avatar(current_user, "profile-avatar--nav") }}
+              <span class="profile-menu-name">{{ current_user.full_name }}</span>
+              <span class="profile-menu-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="profile-menu-dropdown">
+              {{ profile_picture_form() }}
+              <a class="profile-menu-item" href="{{ url_for('auth.change_password') }}">Change Password</a>
+              <form action="{{ url_for('auth.logout') }}" method="post" class="profile-menu-logout">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="profile-menu-item profile-menu-logout-button" type="submit">Log Out</button>
+              </form>
+            </div>
+          </details>
+        {% else %}
+          <a class="button button-outline button-small navbar-action-link" href="{{ url_for('auth.login') }}">Sign In</a>
+          <a class="button button-primary button-small navbar-action-link" href="{{ url_for('auth.register') }}">Get Started</a>
+        {% endif %}
       </div>
     </nav>
   </header>
 
-  <main class="container page-content">
+  <main class="page-content{% if request.endpoint == 'main.home' %} page-content--home{% else %} container{% endif %}">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         <section class="flash-list" aria-live="polite">

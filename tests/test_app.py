@@ -94,7 +94,8 @@ class ApplicationTests(unittest.TestCase):
         self.assertIn(b'class="navbar container navbar-glass"', response.data)
         self.assertIn(b'href="/auth/login"', response.data)
         self.assertIn(b'href="/auth/register"', response.data)
-        self.assertNotIn(b"Daily Logbook", response.data)
+        navbar = response.data.split(b"</nav>", 1)[0]
+        self.assertNotIn(b"Digital Logbook", navbar)
         self.assertNotIn(b"Privacy Policy", response.data)
 
     def test_each_role_gets_its_dashboard_and_account_links(self):
@@ -129,9 +130,62 @@ class ApplicationTests(unittest.TestCase):
                 follow_redirects=True,
             )
             self.assertEqual(login_response.status_code, 200)
-            self.assertIn(f'href="{dashboard}"'.encode(), login_response.data)
+            self.assertEqual(login_response.request.path, dashboard)
             self.assertIn(b'href="/auth/change-password"', login_response.data)
             self.assertNotIn(b"Create a student account", login_response.data)
+            if role == "student":
+                desktop_nav = login_response.data.split(
+                    b'<nav class="navbar-links"', 1
+                )[1].split(b"</nav>", 1)[0]
+                self.assertIn(b"Digital Logbook", desktop_nav)
+                self.assertIn(b"Weekly Reports", desktop_nav)
+                self.assertIn(b"Placement Details", desktop_nav)
+                self.assertNotIn(b"Assigned students", desktop_nav)
+
+    def test_homepage_renders_all_hero_slides_and_local_images(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'<main class="page-content page-content--home">', response.data)
+        self.assertIn(b'data-hero-slider', response.data)
+        self.assertIn(
+            b'<section class="intro-section landing-band landing-band--surface"',
+            response.data,
+        )
+        self.assertIn(b'<section class="audience-section landing-band"', response.data)
+        self.assertIn(
+            b'<section class="journey-section landing-band landing-band--surface"',
+            response.data,
+        )
+        self.assertIn(b'<section class="closing-section landing-band"', response.data)
+        self.assertEqual(response.data.count(b"landing-band-inner"), 4)
+        self.assertIn(b'data-hero-dot="3"', response.data)
+        for headline in (
+            b"Smart Industrial Training Management From Day One",
+            b"Location-Verified Attendance at Your Placement Site",
+            b"Consistent Daily Logs Tied to Verified Attendance",
+            b"Clear Visibility for Industrial &amp; School Supervisors",
+        ):
+            self.assertIn(headline, response.data)
+        for image_name in (
+            "hero-intro.webp",
+            "hero-placement.webp",
+            "hero-objectives.webp",
+            "hero-defense.webp",
+            "siwes-front-view.png",
+            "siwes-student-cohort.jpg",
+            "siwes-placement-alt.webp",
+            "siwes-academic-review.jpg",
+            "siwes-defense-thumbnail.jpg",
+            "siwes-banner.png",
+            "siwes-editorial-cover.webp",
+        ):
+            image_response = self.client.get(f"/static/images/{image_name}")
+            self.assertEqual(image_response.status_code, 200, image_name)
+        self.assertEqual(
+            self.client.get("/static/js/hero-slider.js").status_code,
+            200,
+        )
 
     def test_supervisor_dashboard_lists_only_profiles_assigned_by_email(self):
         supervisor_email = "ibs@example.com"

@@ -8,6 +8,7 @@ placements, activity logs, attendance, weekly reports, and supervisor reviews.
 ## Features
 
 - Student registration, login/logout, and password changes.
+- A rotating SIWES landing-page hero with local training imagery and direct account actions.
 - Role-specific dashboards for students, supervisors, university supervisors,
   school supervisors, industry supervisors, and administrators.
 - Student placement details, daily logbooks, attendance, and weekly reports.
@@ -70,22 +71,31 @@ the assessment itself remains saved.
 
 ## Database
 
-The repository already includes migration history. After installation and
-configuration, apply pending migrations (this also prepares a fresh database):
+The repository already includes migration history. The default
+`sqlite:///siwes360.db` URL resolves to `instance/siwes360.db`; Flask-Migrate
+uses the same app engine and therefore upgrades that same file. A configured
+`DATABASE_URL` overrides the default and must identify the database used by the
+running application.
 
 ```powershell
-flask --app run.py db upgrade
+.\.venv\Scripts\Activate.ps1
+$env:FLASK_APP = "run.py"
+python -c "from run import app; ctx=app.app_context(); ctx.push(); engine=app.extensions['sqlalchemy'].engines[None]; print('database_url=', engine.url); print('database_file=', engine.url.database); ctx.pop()"
+python -m flask --app run.py db current
+New-Item -ItemType Directory -Force -Path .\app\static\uploads\profiles | Out-Null
+python -m flask --app run.py db upgrade
+python -m flask --app run.py db current
+python -m pytest
 ```
 
-To apply the supervisor geofencing and attendance-location schema change:
-
-```powershell
-flask --app run.py db migrate -m "Add supervisor geofencing and attendance location"
-flask --app run.py db upgrade
-```
-
+Migration `2783658aa15d` adds supervisor site coordinates/radius and attendance
+location/status fields; migration `f65e02e1ada4` adds user profile pictures.
+The profile upload directory is also created automatically when the app starts.
+Run `db migrate` only after changing models when no existing migration covers
+that change; do not create a duplicate migration.
 Do not run `db init` on this repository or use `db.create_all()` to manage an
-evolving schema. Back up important database data before applying migrations.
+evolving schema. Applying `db upgrade` preserves existing rows; do not reset or
+delete the database. Back up important database data before applying migrations.
 
 ## Run
 
@@ -122,7 +132,7 @@ development database.
 app/
   auth/          Registration, login, and password-management routes/forms
   main/          SIWES workflows, dashboards, and forms
-  static/        CSS, JavaScript, and static error page
+  static/        CSS, JavaScript, images, and static error page
   templates/     Jinja templates
 config.py        Application configuration profiles
 extensions.py    Shared Flask extension instances
@@ -155,10 +165,25 @@ console, activate the web app's virtual environment, install any updated
 requirements, and apply pending migrations:
 
 ```bash
+cd "/home/$USER/SIWES-360"
+source "$HOME/.virtualenvs/<your-virtualenv-name>/bin/activate"
 git pull origin main
 pip install -r requirements.txt
-flask --app run.py db upgrade
+export FLASK_APP=run.py
+export FLASK_CONFIG=production
+python -c "from run import app; ctx=app.app_context(); ctx.push(); engine=app.extensions['sqlalchemy'].engines[None]; print('database_url=', engine.url); print('database_file=', engine.url.database); ctx.pop()"
+python -m flask --app run.py db current
+mkdir -p app/static/uploads/profiles
+python -m flask --app run.py db upgrade
+python -m flask --app run.py db current
 ```
+
+Before upgrading, ensure the Bash console uses the exact same `DATABASE_URL` as
+the PythonAnywhere web app's WSGI/environment configuration. If it is set only
+in the web app configuration, export that same value in the console before the
+commands above; do not substitute a different SQLite path. With no override,
+the default is `$HOME/SIWES-360/instance/siwes360.db`. The upgrade is
+non-destructive and does not require `db init`.
 
 In the PythonAnywhere **Web** tab, confirm the source-code and virtual
 environment paths, and set the WSGI configuration to import the Flask

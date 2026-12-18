@@ -70,25 +70,21 @@ h1, h2, h3, h4 { color: var(--navy); }
 }
 
 .navbar-glass .brand,
-.navbar-glass .nav-links > a,
-.navbar-glass .nav-user {
+.navbar-glass .navbar-link,
+.navbar-glass .profile-menu-trigger,
+.navbar-glass .navbar-mobile-toggle {
   color: var(--ink);
 }
 
 .navbar-glass .brand span,
-.navbar-glass .nav-links > a:hover {
+.navbar-glass .navbar-link:hover,
+.navbar-glass .navbar-link[aria-current="page"] {
   color: var(--blue);
 }
 
-.navbar-glass .nav-links > a[aria-current="page"] {
-  color: var(--blue);
-  font-weight: 800;
-  text-decoration: underline;
-  text-decoration-color: var(--gear-gold);
-  text-underline-offset: 7px;
-}
-
-.navbar-glass .nav-links > a:focus-visible {
+.navbar-glass .navbar-link:focus-visible,
+.navbar-glass .navbar-mobile-toggle:focus-visible,
+.navbar-glass .profile-menu-trigger:focus-visible {
   outline-color: var(--blue);
 }
 
@@ -113,7 +109,6 @@ h1, h2, h3, h4 { color: var(--navy); }
 .form-card,
 .dashboard-card,
 .audience-card,
-.closing-section,
 .role-list span,
 .metric-card,
 .quick-action,
@@ -329,7 +324,6 @@ h1, h2, h3, h4 { color: var(--navy); }
 :root[data-theme="dark"] .form-card,
 :root[data-theme="dark"] .dashboard-card,
 :root[data-theme="dark"] .audience-card,
-:root[data-theme="dark"] .closing-section,
 :root[data-theme="dark"] .role-list span,
 :root[data-theme="dark"] .metric-card,
 :root[data-theme="dark"] .quick-action,

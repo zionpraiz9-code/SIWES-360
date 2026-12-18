@@ -1,10 +1,16 @@
 {% extends "base.html" %}
+{% from "components/_avatar.html" import avatar %}
 {% block title %}{{ dashboard_title }} dashboard | SIWES360{% endblock %}
 {% block content %}
 <section class="dashboard-heading">
-  <p class="eyebrow">{{ dashboard_title }} WORKSPACE</p>
-  <h1>Welcome, {{ current_user.full_name }}.</h1>
-  <p>Your {{ dashboard_title|lower }} dashboard is ready.</p>
+  <div class="dashboard-heading-profile">
+    {{ avatar(current_user) }}
+    <div>
+      <p class="eyebrow">{{ dashboard_title }} WORKSPACE</p>
+      <h1>Welcome, {{ current_user.full_name }}.</h1>
+      <p>Your {{ dashboard_title|lower }} dashboard is ready.</p>
+    </div>
+  </div>
 </section>
 <section class="dashboard-card">
   <span class="status-pill">STEP 1 COMPLETE</span>

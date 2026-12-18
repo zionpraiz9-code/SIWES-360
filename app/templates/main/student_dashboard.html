@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "components/_avatar.html" import avatar %}
 {% block title %}Student dashboard | SIWES360{% endblock %}
 {% block content %}
 <section class="dashboard-heading student-dashboard-heading">
+  {{ avatar(current_user) }}
   <div>
     <p class="eyebrow">STUDENT WORKSPACE</p>
     <h1>Welcome, {{ current_user.full_name }}.</h1>

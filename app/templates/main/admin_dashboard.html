@@ -1,11 +1,17 @@
 {% extends "base.html" %}
+{% from "components/_avatar.html" import avatar %}
 {% block title %}Super Admin Dashboard | SIWES360{% endblock %}
 {% block content %}
 <section class="admin-dashboard">
   <header class="admin-dashboard-heading">
-    <p class="eyebrow">SIWES360 · SUPER ADMIN</p>
-    <h1>System overview</h1>
-    <p>Monitor accounts and manage student supervisor allocations.</p>
+    <div class="dashboard-heading-profile">
+      {{ avatar(current_user) }}
+      <div>
+        <p class="eyebrow">SIWES360 · SUPER ADMIN</p>
+        <h1>System overview</h1>
+        <p>Monitor accounts and manage student supervisor allocations.</p>
+      </div>
+    </div>
   </header>
 
   <section class="metric-grid admin-metric-grid" aria-label="System metrics">

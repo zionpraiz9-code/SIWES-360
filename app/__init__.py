@@ -2,7 +2,7 @@ import click
 import os
 from datetime import datetime
 from email_validator import EmailNotValidError, validate_email
-from flask import Flask, jsonify
+from flask import Flask, flash, jsonify, redirect, request, url_for
 from sqlalchemy import func
 from werkzeug.security import generate_password_hash
 
@@ -32,6 +32,11 @@ def create_app(test_config=None):
         )
 
     os.makedirs(app.instance_path, exist_ok=True)
+    app.config.setdefault(
+        "PROFILE_UPLOAD_FOLDER",
+        os.path.join(app.static_folder, "uploads", "profiles"),
+    )
+    os.makedirs(app.config["PROFILE_UPLOAD_FOLDER"], exist_ok=True)
 
     db.init_app(app)
     migrate.init_app(app, db)
@@ -97,6 +102,13 @@ def create_app(test_config=None):
     @app.errorhandler(403)
     def forbidden(_error):
         return app.send_static_file("403.html"), 403
+
+    @app.errorhandler(413)
+    def request_entity_too_large(error):
+        if request.endpoint == "main.upload_profile_picture":
+            flash("Profile pictures must be 4 MB or smaller.", "warning")
+            return redirect(url_for("main.home"))
+        return error
 
     @app.get("/health")
     def health():

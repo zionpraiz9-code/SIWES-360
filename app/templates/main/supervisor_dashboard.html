@@ -1,11 +1,17 @@
 {% extends "base.html" %}
+{% from "components/_avatar.html" import avatar %}
 {% block title %}Supervisor Dashboard | SIWES360{% endblock %}
 {% block content %}
 <section class="supervisor-dashboard">
   <header class="dashboard-heading">
-    <p class="eyebrow">INDUSTRIAL SUPERVISOR</p>
-    <h1>Assigned students</h1>
-    <p>Review the students whose placement records list you as their supervisor.</p>
+    <div class="dashboard-heading-profile">
+      {{ avatar(current_user) }}
+      <div>
+        <p class="eyebrow">INDUSTRIAL SUPERVISOR</p>
+        <h1>Assigned students</h1>
+        <p>Review the students whose placement records list you as their supervisor.</p>
+      </div>
+    </div>
   </header>
 
   <section class="form-card geofence-card" aria-labelledby="geofence-heading">
