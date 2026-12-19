@@ -1,6 +1,7 @@
 import click
 import os
-from datetime import datetime
+import secrets
+from datetime import date, datetime, timedelta
 from email_validator import EmailNotValidError, validate_email
 from flask import Flask, flash, jsonify, redirect, request, url_for
 from sqlalchemy import func
@@ -98,6 +99,136 @@ def create_app(test_config=None):
         db.session.add(user)
         db.session.commit()
         click.echo(f"Created {role} account for {email}.")
+
+    @app.cli.command("seed-demo-data")
+    @click.option("--yes", is_flag=True, help="Confirm creating disposable demo data.")
+    def seed_demo_data_command(yes):
+        """Create fictional demo users and training records."""
+        if not app.config.get("DEMO_SEED_ENABLED", False):
+            raise click.ClickException(
+                "Demo data seeding is disabled for this configuration."
+            )
+        if not yes:
+            raise click.ClickException(
+                "Pass --yes to create disposable demo accounts and records."
+            )
+
+        from app.models import Attendance, DailyLog, StudentProfile, WeeklyReport
+
+        demo_users = [
+            User(
+                full_name="Demo Student",
+                email="demo.student@example.com",
+                role="student",
+            ),
+            User(
+                full_name="Demo Industrial Supervisor",
+                email="demo.supervisor@example.com",
+                role="supervisor",
+            ),
+            User(
+                full_name="Demo School Supervisor",
+                email="demo.school@example.com",
+                role="school_supervisor",
+            ),
+            User(
+                full_name="Demo Administrator",
+                email="demo.admin@example.com",
+                role="admin",
+            ),
+        ]
+        demo_emails = [user.email for user in demo_users]
+        if User.query.filter(User.email.in_(demo_emails)).first():
+            raise click.ClickException(
+                "One or more demo accounts already exist; no data was changed."
+            )
+
+        password = secrets.token_urlsafe(24)
+        student, supervisor, school_supervisor, _admin = demo_users
+        site_lat, site_lng = 6.5244, 3.3792
+        supervisor.site_lat = site_lat
+        supervisor.site_lng = site_lng
+        supervisor.allowed_radius_m = 150
+        for user in demo_users:
+            user.set_password(password)
+
+        db.session.add_all(demo_users)
+        db.session.flush()
+
+        today = date.today()
+        db.session.add(
+            StudentProfile(
+                user_id=student.id,
+                matric_number=f"DEMO-{today.year}-001",
+                department="Electrical and Electronics Engineering",
+                company_name="Example Engineering Works",
+                company_address="1 Example Road, Example City",
+                supervisor_name=supervisor.full_name,
+                supervisor_email=supervisor.email,
+                school_supervisor_email=school_supervisor.email,
+                start_date=today - timedelta(days=14),
+                end_date=today + timedelta(days=70),
+            )
+        )
+        db.session.add_all(
+            [
+                Attendance(
+                    user_id=student.id,
+                    attendance_date=today - timedelta(days=2),
+                    check_in_lat=site_lat,
+                    check_in_lng=site_lng,
+                    distance_m=0,
+                    status="verified",
+                ),
+                Attendance(
+                    user_id=student.id,
+                    attendance_date=today - timedelta(days=1),
+                    check_in_lat=site_lat,
+                    check_in_lng=site_lng,
+                    distance_m=0,
+                    status="verified",
+                ),
+            ]
+        )
+        db.session.add_all(
+            [
+                DailyLog(
+                    user_id=student.id,
+                    log_date=today - timedelta(days=2),
+                    title="Workshop safety orientation",
+                    activities="Reviewed workshop safety procedures and PPE use.",
+                    tools_used="PPE, safety checklist",
+                    skills_learned="Hazard awareness and safe workshop practices",
+                    status="Approved",
+                    supervisor_comment="Good attention to safety procedures.",
+                ),
+                DailyLog(
+                    user_id=student.id,
+                    log_date=today - timedelta(days=1),
+                    title="Equipment inspection practice",
+                    activities="Observed a routine inspection and recorded findings.",
+                    tools_used="Inspection checklist",
+                    skills_learned="Equipment inspection and technical note-taking",
+                    status="Pending",
+                ),
+            ]
+        )
+        db.session.add(
+            WeeklyReport(
+                user_id=student.id,
+                week_start=today - timedelta(days=today.weekday()),
+                summary="Practised workshop safety and observed equipment inspection.",
+                challenges_encountered="Learning the inspection checklist.",
+                plans_for_next_week="Continue supervised equipment inspection practice.",
+                status="Pending",
+            )
+        )
+        db.session.commit()
+
+        click.echo("Created disposable demo accounts:")
+        for user in demo_users:
+            click.echo(f"  {user.role}: {user.email}")
+        click.echo(f"Shared demo password (generated now): {password}")
 
     @app.errorhandler(403)
     def forbidden(_error):

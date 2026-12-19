@@ -5,6 +5,7 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key")
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or "sqlite:///siwes360.db"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    DEMO_SEED_ENABLED = False
     SESSION_COOKIE_SECURE = os.environ.get(
         "SESSION_COOKIE_SECURE", "false"
     ).strip().lower() in {"1", "true", "yes"}
@@ -32,6 +33,7 @@ class Config:
 
 class DevelopmentConfig(Config):
     DEBUG = True
+    DEMO_SEED_ENABLED = True
 
  
 class TestingConfig(Config):
@@ -39,6 +41,7 @@ class TestingConfig(Config):
     SECRET_KEY = "my-super-secret-key-123456"
     SQLALCHEMY_DATABASE_URI = "sqlite://"
     WTF_CSRF_ENABLED = False
+    DEMO_SEED_ENABLED = True
 
 
 class ProductionConfig(Config):
