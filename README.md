@@ -115,18 +115,28 @@ flask --app run.py create-user
 The command prompts for a name, email, supported role, and password. Do not
 expose privileged account provisioning as a public service.
 
-Create fictional demo users and sample training records in a development or
-test database only:
+Demo accounts and sample records are not preloaded. To create them, first
+confirm that the configured database is a disposable development or test
+database, then run:
 
 ```powershell
 python -m flask --app run.py seed-demo-data --yes
 ```
 
-The command refuses to overwrite accounts with its reserved demo emails and
-does not run when demo seeding is disabled (including production configuration).
-It generates a shared random password at runtime and prints it once; no demo
-passwords or local database records are stored in the repository. Apply
-migrations with `flask --app run.py db upgrade` before seeding.
+This creates one fictional account for each role—student, industrial
+supervisor, school supervisor, and administrator—using the reserved addresses
+`demo.student@example.com`, `demo.supervisor@example.com`,
+`demo.school@example.com`, and `demo.admin@example.com`. It also creates a
+sample student placement, attendance, daily logs, and weekly report. The
+command requires `--yes`, refuses to overwrite any existing reserved demo
+account, and is disabled in production configuration.
+
+A single random password is generated for all four accounts and printed once
+when the command runs. Save it securely if needed; it cannot be recovered from
+the database. No demo passwords or local database records are stored in the
+repository. Apply migrations with `flask --app run.py db upgrade` before
+seeding. Never run the seeder against a production or otherwise valuable
+database.
 
 ## Tests
 
